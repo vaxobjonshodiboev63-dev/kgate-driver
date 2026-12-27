@@ -1101,7 +1101,7 @@ static void unhide_self(void)
 	}
 }
 
-static void hide_self(void)
+static void __maybe_unused hide_self(void)
 {
 	/* 拿不到 module_mutex 就不藏，宁可可见也不要冒 list 竞态的险 */
 	if (!p_module_mutex || !p_mutex_lock || !p_mutex_unlock || !p_kobject_del)
