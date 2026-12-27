@@ -1189,25 +1189,13 @@ static int __init kg_init(void)
 
 static void __exit kg_exit(void)
 {
-	mutex_lock(&g_udp_init_lock);
-	kg_udp_stop_locked();
-	mutex_unlock(&g_udp_init_lock);
-	if (g_udp_ring_mem) { vfree(g_udp_ring_mem); g_udp_ring_mem = NULL; }
-	if (g_udp_stage) { vfree(g_udp_stage); g_udp_stage = NULL; }
-	g_armed = 0;
-	smp_wmb();
-	if (p_smp_call) {
-		p_smp_call(disarm_cpu, NULL, 1);
-		disarm_cpu(NULL);
-	}
-	if (g_dfi)
-		g_dfi[0].fn = g_orig_bp;
-	if (p_unreg_step_hook)
-		p_unreg_step_hook(&g_step_hook);
-	// unhide_self();  // 完全禁用
-	// if (!g_unlinked)  // 跳过 unhide 也跳过 deregister
-	// misc_deregister(&kg_misc);  // 完全禁用 - 会导致死机
-	// misc_deregister(&kg_misc);
+	/* 临时空卸载路径：所有操作禁用，只为了测试 rmmod 本身是否稳定 */
+	// 下次重新启用这些操作来二分找出真凶：
+	// - kg_udp_stop_locked()
+	// - vfree(g_udp_ring_mem/g_udp_stage)
+	// - disarm_cpu / p_smp_call
+	// - g_dfi[0].fn = g_orig_bp
+	// - p_unreg_step_hook(&g_step_hook)
 }
 
 module_init(kg_init);
