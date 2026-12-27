@@ -1172,9 +1172,12 @@ static int __init kg_init(void)
 	g_step_hook.fn = kg_step_fn;
 	p_reg_step_hook(&g_step_hook);
 #endif
-	/* KG_TEST2: 恢复 g_dfi 钩子；仍不 hide_self */
-	g_dfi[0].fn = kg_bp_handler;
-	smp_wmb();
+	/* KG_TEST4: 完全禁用隐藏，测试稳定性 */
+	/* g_dfi[0].fn = kg_bp_handler;  // 不钩 breakpoint handler */
+	/* smp_wmb(); */
+	/* 注释掉 hide/unhide 相关代码 */
+	// g_dfi[0].fn = kg_bp_handler;
+	// smp_wmb();
 	ret = misc_register(&kg_misc);
 	if (ret) {
 		g_dfi[0].fn = g_orig_bp;
@@ -1201,9 +1204,10 @@ static void __exit kg_exit(void)
 		g_dfi[0].fn = g_orig_bp;
 	if (p_unreg_step_hook)
 		p_unreg_step_hook(&g_step_hook);
-	unhide_self();  // 恢复 hide_self 调用
-	if (!g_unlinked)
-		misc_deregister(&kg_misc);
+	// unhide_self();  // 完全禁用
+	// if (!g_unlinked)  // 跳过 unhide 也跳过 deregister
+		// misc_deregister(&kg_misc);
+	misc_deregister(&kg_misc);
 }
 
 module_init(kg_init);
