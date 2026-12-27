@@ -104,3 +104,21 @@ jobs:
           for archive in *.ko.zip; do
             sha256sum "$archive" > "$archive.sha256"
           done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgate-modules-all
+          path: |
+            out/kgate-*.ko.zip
+            out/kgate-*.ko.zip.sha256
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kgate-${{ github.run_number }}
+          name: kgate kernel modules ${{ github.run_number }}
+          files: |
+            out/kgate-*.ko.zip
+            out/kgate-*.ko.zip.sha256
