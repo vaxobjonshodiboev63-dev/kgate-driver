@@ -978,6 +978,96 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 			return -EFAULT;
 		return sizeof(h);
 	}
+	case 20: { /* DIAG find_get_pid + put_pid */
+		struct pid *pp;
+		if (!p_find_get_pid || !p_put_pid)
+			return -EOPNOTSUPP;
+		pp = p_find_get_pid((pid_t)h.p1);
+		if (!pp)
+			return -ESRCH;
+		p_put_pid(pp);
+		h.p1 = 0;
+		if (k_ctu(buf, &h, sizeof(h)))
+			return -EFAULT;
+		return sizeof(h);
+	}
+	case 21: { /* DIAG + get_pid_task + put_task_struct */
+		struct pid *pp;
+		struct task_struct *tt;
+		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid || !p_put_task_struct)
+			return -EOPNOTSUPP;
+		pp = p_find_get_pid((pid_t)h.p1);
+		if (!pp)
+			return -ESRCH;
+		tt = p_get_pid_task(pp, PIDTYPE_PID);
+		p_put_pid(pp);
+		if (!tt)
+			return -ESRCH;
+		p_put_task_struct(tt);
+		h.p1 = 0;
+		if (k_ctu(buf, &h, sizeof(h)))
+			return -EFAULT;
+		return sizeof(h);
+	}
+	case 22: { /* DIAG + get_task_mm + mmput */
+		struct pid *pp;
+		struct task_struct *tt;
+		struct mm_struct *mm;
+		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid ||
+		    !p_put_task_struct || !p_get_task_mm || !p_mmput)
+			return -EOPNOTSUPP;
+		pp = p_find_get_pid((pid_t)h.p1);
+		if (!pp)
+			return -ESRCH;
+		tt = p_get_pid_task(pp, PIDTYPE_PID);
+		p_put_pid(pp);
+		if (!tt)
+			return -ESRCH;
+		mm = p_get_task_mm(tt);
+		p_put_task_struct(tt);
+		if (!mm)
+			return -EINVAL;
+		p_mmput(mm);
+		h.p1 = 0;
+		if (k_ctu(buf, &h, sizeof(h)))
+			return -EFAULT;
+		return sizeof(h);
+	}
+	case 23: { /* DIAG + access_remote_vm(p1=pid p2=addr p3=len) */
+		struct pid *pp;
+		struct task_struct *tt;
+		struct mm_struct *mm;
+		u32 len = (u32)h.p3;
+		long r;
+		if (!len || len > sizeof(g_kbuf) || sz < sizeof(h) + len)
+			return -EINVAL;
+		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid ||
+		    !p_put_task_struct || !p_get_task_mm || !p_mmput || !p_arvm)
+			return -EOPNOTSUPP;
+		pp = p_find_get_pid((pid_t)h.p1);
+		if (!pp)
+			return -ESRCH;
+		tt = p_get_pid_task(pp, PIDTYPE_PID);
+		p_put_pid(pp);
+		if (!tt)
+			return -ESRCH;
+		mm = p_get_task_mm(tt);
+		p_put_task_struct(tt);
+		if (!mm)
+			return -EINVAL;
+		r = p_arvm(mm, (unsigned long)h.p2, g_kbuf, (int)len, FOLL_FORCE);
+		p_mmput(mm);
+		if (r < 0)
+			return r;
+		if (!r)
+			return -EFAULT;
+		if (k_ctu(buf + sizeof(h), g_kbuf, r))
+			return -EFAULT;
+		h.sz = (u64)r;
+		if (k_ctu(buf, &h, sizeof(h)))
+			return -EFAULT;
+		return sizeof(h) + r;
+	}
 	default:
 		return -EINVAL;
 	}
