@@ -332,9 +332,9 @@ static void fill_regs(struct kg_hit *h, struct pt_regs *regs)
  * 这里只负责：确认是我们的线程 -> 重装本 CPU 的两个断点槽 -> 退出单步。
  */
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
-static int __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned int esr)
+static int __nocfi __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned int esr)
 #else
-static int __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned long esr)
+static int __nocfi __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned long esr)
 #endif
 {
 	unsigned long flags;
@@ -352,7 +352,7 @@ static int __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned long esr)
 	return DBG_HOOK_HANDLED;
 }
 
-static int __maybe_unused kg_bp_handler(unsigned long unused, unsigned long esr,
+static int __nocfi __maybe_unused kg_bp_handler(unsigned long unused, unsigned long esr,
 			 struct pt_regs *regs)
 {
 	u64 pc = regs->pc & ~3UL;
@@ -540,7 +540,7 @@ static bool kg_udp_sock_ok(const struct sock *sk)
 	return uid_eq(sk->sk_uid, g_udp_uid);
 }
 
-static int kg_udp_fill(struct sk_buff *skb, struct kg_udp_pkt *out)
+static int __nocfi kg_udp_fill(struct sk_buff *skb, struct kg_udp_pkt *out)
 {
 	const struct iphdr *ip;
 	const struct udphdr *udp;
@@ -574,7 +574,7 @@ static int kg_udp_fill(struct sk_buff *skb, struct kg_udp_pkt *out)
 	return 0;
 }
 
-static int kg_udp_pre(struct kprobe *p, struct pt_regs *regs)
+static int __nocfi kg_udp_pre(struct kprobe *p, struct pt_regs *regs)
 {
 	struct sock *sk = (struct sock *)regs->regs[0];
 	struct sk_buff *skb = (struct sk_buff *)regs->regs[1];
