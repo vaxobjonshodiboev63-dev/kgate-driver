@@ -1206,8 +1206,8 @@ static void __exit kg_exit(void)
 		p_unreg_step_hook(&g_step_hook);
 	// unhide_self();  // 完全禁用
 	// if (!g_unlinked)  // 跳过 unhide 也跳过 deregister
-		// misc_deregister(&kg_misc);
-	misc_deregister(&kg_misc);
+	// misc_deregister(&kg_misc);  // 完全禁用 - 会导致死机
+	// misc_deregister(&kg_misc);
 }
 
 module_init(kg_init);
