@@ -139,7 +139,6 @@ static int (*p_smp_call)(void (*)(void *), void *, int);
 static struct pid *(*p_find_get_pid)(pid_t);
 static struct task_struct *(*p_get_pid_task)(struct pid *, enum pid_type);
 static struct mm_struct *(*p_get_task_mm)(struct task_struct *);
-static void (*p_put_task_struct)(struct task_struct *);
 static void (*p_mmput)(struct mm_struct *);
 static void (*p_put_pid)(struct pid *);
 static void (*p_kobject_del)(struct kobject *);
@@ -472,7 +471,7 @@ static long kg_remote(pid_t pid, u64 addr, void *kbuf, u32 len, int write)
 	long r;
 
 	if (!p_find_get_pid || !p_get_pid_task || !p_get_task_mm ||
-	    !p_mmput || !p_put_pid || !p_arvm || !p_put_task_struct)
+	    !p_mmput || !p_put_pid || !p_arvm)
 		return -EOPNOTSUPP;
 	p = p_find_get_pid(pid);
 	if (!p)
@@ -482,7 +481,7 @@ static long kg_remote(pid_t pid, u64 addr, void *kbuf, u32 len, int write)
 	if (!t)
 		return -ESRCH;
 	mm = p_get_task_mm(t);
-	p_put_task_struct(t);
+	put_task_struct(t);
 	if (!mm)
 		return -EINVAL;
 	r = p_arvm(mm, (unsigned long)addr, kbuf, (int)len,
@@ -635,7 +634,7 @@ static int kg_udp_start(pid_t pid, u16 minlen, u16 maxlen)
 
 	if (pid <= 0)
 		return -EINVAL;
-	if (!p_find_get_pid || !p_get_pid_task || !p_put_task_struct || !p_put_pid)
+	if (!p_find_get_pid || !p_get_pid_task || !p_put_pid)
 		return -EOPNOTSUPP;
 	if (!minlen)
 		minlen = 16;
@@ -652,7 +651,7 @@ static int kg_udp_start(pid_t pid, u16 minlen, u16 maxlen)
 	if (!task)
 		return -ESRCH;
 	uid = task_uid(task);
-	p_put_task_struct(task);
+	put_task_struct(task);
 
 	mutex_lock(&g_udp_init_lock);
 	kg_udp_stop_locked();
@@ -803,7 +802,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		struct task_struct *tt = NULL;
 
 		e.tls = 0; e.lo = 0; e.hi = 0; e.algo = 0; e.status = 0;
-		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid || !p_put_task_struct)
+		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid)
 			return -EOPNOTSUPP;
 		pp = p_find_get_pid((pid_t)h.p2);
 		if (!pp)
@@ -813,7 +812,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		if (!tt)
 			return -ESRCH;
 		if (tt->tgid != (pid_t)h.p1) {
-			p_put_task_struct(tt);
+			put_task_struct(tt);
 			return -ESRCH;
 		}
 		e.tls = (__u64)tt->thread.uw.tp_value;
@@ -821,7 +820,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		e.lo = (__u64)tt->thread.keys_user.apga.lo;
 		e.hi = (__u64)tt->thread.keys_user.apga.hi;
 #endif
-		p_put_task_struct(tt);
+		put_task_struct(tt);
 		if (sz < sizeof(h) + sizeof(e))
 			return -EINVAL;
 		if (k_ctu(buf + sizeof(h), &e, sizeof(e)))
@@ -994,7 +993,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 	case 21: { /* DIAG + get_pid_task + put_task_struct */
 		struct pid *pp;
 		struct task_struct *tt;
-		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid || !p_put_task_struct)
+		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid)
 			return -EOPNOTSUPP;
 		pp = p_find_get_pid((pid_t)h.p1);
 		if (!pp)
@@ -1003,7 +1002,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		p_put_pid(pp);
 		if (!tt)
 			return -ESRCH;
-		p_put_task_struct(tt);
+		put_task_struct(tt);
 		h.p1 = 0;
 		if (k_ctu(buf, &h, sizeof(h)))
 			return -EFAULT;
@@ -1014,7 +1013,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		struct task_struct *tt;
 		struct mm_struct *mm;
 		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid ||
-		    !p_put_task_struct || !p_get_task_mm || !p_mmput)
+		    !p_get_task_mm || !p_mmput)
 			return -EOPNOTSUPP;
 		pp = p_find_get_pid((pid_t)h.p1);
 		if (!pp)
@@ -1024,7 +1023,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		if (!tt)
 			return -ESRCH;
 		mm = p_get_task_mm(tt);
-		p_put_task_struct(tt);
+		put_task_struct(tt);
 		if (!mm)
 			return -EINVAL;
 		p_mmput(mm);
@@ -1042,7 +1041,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		if (!len || len > sizeof(g_kbuf) || sz < sizeof(h) + len)
 			return -EINVAL;
 		if (!p_find_get_pid || !p_get_pid_task || !p_put_pid ||
-		    !p_put_task_struct || !p_get_task_mm || !p_mmput || !p_arvm)
+		    !p_get_task_mm || !p_mmput || !p_arvm)
 			return -EOPNOTSUPP;
 		pp = p_find_get_pid((pid_t)h.p1);
 		if (!pp)
@@ -1052,7 +1051,7 @@ static ssize_t kg_read(struct file *f, char __user *buf, size_t sz, loff_t *off)
 		if (!tt)
 			return -ESRCH;
 		mm = p_get_task_mm(tt);
-		p_put_task_struct(tt);
+		put_task_struct(tt);
 		if (!mm)
 			return -EINVAL;
 		r = p_arvm(mm, (unsigned long)h.p2, g_kbuf, (int)len, FOLL_FORCE);
@@ -1138,7 +1137,6 @@ static int resolve_syms(void)
 	p_find_get_pid = (void *)p_lookup("find_get_pid");
 	p_get_pid_task = (void *)p_lookup("get_pid_task");
 	p_get_task_mm = (void *)p_lookup("get_task_mm");
-	p_put_task_struct = (void *)p_lookup("put_task_struct");
 	p_mmput = (void *)p_lookup("mmput");
 	p_put_pid = (void *)p_lookup("put_pid");
 	p_kobject_del = (void *)p_lookup("kobject_del");
@@ -1176,11 +1174,15 @@ static int __init kg_init(void)
 	g_step_hook.fn = kg_step_fn;
 	p_reg_step_hook(&g_step_hook);
 #endif
-	/* KG_TEST: 不钩 g_dfi、不 hide_self（对照实验） */
+	/* KG_TEST2: 恢复 g_dfi 钩子；仍不 hide_self */
+	g_dfi[0].fn = kg_bp_handler;
 	smp_wmb();
 	ret = misc_register(&kg_misc);
-	if (ret)
+	if (ret) {
+		g_dfi[0].fn = g_orig_bp;
+		p_unreg_step_hook(&g_step_hook);
 		return ret;
+	}
 	return 0;
 }
 
