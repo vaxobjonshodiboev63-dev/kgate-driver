@@ -1172,18 +1172,16 @@ static int __init kg_init(void)
 	g_step_hook.fn = kg_step_fn;
 	p_reg_step_hook(&g_step_hook);
 #endif
-	/* KG_TEST4: 完全禁用隐藏，测试稳定性 */
-	/* g_dfi[0].fn = kg_bp_handler;  // 不钩 breakpoint handler */
-	/* smp_wmb(); */
-	/* 注释掉 hide/unhide 相关代码 */
-	// g_dfi[0].fn = kg_bp_handler;
-	// smp_wmb();
+	/* BISECT-A: 恢复 g_dfi 钩子 + hide_self，注释其余 */
+	g_dfi[0].fn = kg_bp_handler;
+	smp_wmb();
 	ret = misc_register(&kg_misc);
 	if (ret) {
 		g_dfi[0].fn = g_orig_bp;
 		p_unreg_step_hook(&g_step_hook);
 		return ret;
 	}
+	hide_self();
 	return 0;
 }
 
