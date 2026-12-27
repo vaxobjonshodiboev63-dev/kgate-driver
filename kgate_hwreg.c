@@ -333,9 +333,9 @@ static void fill_regs(struct kg_hit *h, struct pt_regs *regs)
  * 这里只负责：确认是我们的线程 -> 重装本 CPU 的两个断点槽 -> 退出单步。
  */
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
-static int kg_step_fn(struct pt_regs *regs, unsigned int esr)
+static int __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned int esr)
 #else
-static int kg_step_fn(struct pt_regs *regs, unsigned long esr)
+static int __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned long esr)
 #endif
 {
 	unsigned long flags;
