@@ -67,7 +67,7 @@ static void raw_list_add(struct list_head *n, struct list_head *head)
 	head->next = n;
 }
 
-#define DEVNAME "kgate_hwreg"
+#define DEVNAME "msm_ipcm"
 #define SLOT_KEY 5
 #define SLOT_RET 4
 #define CTRL_EXEC 0x1E5UL
