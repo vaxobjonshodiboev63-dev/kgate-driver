@@ -10,6 +10,7 @@
 //  6) 增加 user_mode(regs) 检查。
 #include <linux/module.h>
 #include <linux/kernel.h>
+#include <linux/version.h>
 #include <linux/fs.h>
 #include <linux/miscdevice.h>
 #include <linux/uaccess.h>
@@ -84,6 +85,19 @@ struct fault_info {
 	const char *name;
 };
 
+
+/* ---- 跨内核版本兼容 ---- */
+#ifndef DBG_MDSCR_MDE
+#define DBG_MDSCR_MDE MDSCR_EL1_MDE
+#endif
+#ifndef DBG_MDSCR_SS
+#define DBG_MDSCR_SS MDSCR_EL1_SS
+#endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
+/* 6.13 起 arm64 移除了 register_user_step_hook / struct step_hook 公开 API */
+struct step_hook { int (*fn)(struct pt_regs *regs, unsigned long esr); };
+#define KG_NO_STEP_HOOK 1
+#endif
 /* struct step_hook、DBG_HOOK_HANDLED/ERROR 都由 asm/debug-monitors.h 提供 */
 
 struct kg_pend {
@@ -318,7 +332,11 @@ static void fill_regs(struct kg_hit *h, struct pt_regs *regs)
  * 单步异常（user_step_hook 回调）。内核已经处理过 MDSCR.SS / TIF 标志，
  * 这里只负责：确认是我们的线程 -> 重装本 CPU 的两个断点槽 -> 退出单步。
  */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
+static int kg_step_fn(struct pt_regs *regs, unsigned int esr)
+#else
 static int kg_step_fn(struct pt_regs *regs, unsigned long esr)
+#endif
 {
 	unsigned long flags;
 	int mine;
@@ -1042,8 +1060,12 @@ static int resolve_syms(void)
 	p_disable_ss = (void *)p_lookup("user_disable_single_step");
 	p_reg_step_hook = (void *)p_lookup("register_user_step_hook");
 	p_unreg_step_hook = (void *)p_lookup("unregister_user_step_hook");
-	if (!p_enable_ss || !p_disable_ss || !p_reg_step_hook || !p_unreg_step_hook)
+	if (!p_enable_ss || !p_disable_ss)
 		return -ENOENT;
+#ifndef KG_NO_STEP_HOOK
+	if (!p_reg_step_hook || !p_unreg_step_hook)
+		return -ENOENT;
+#endif
 
 	p_module_mutex = (struct mutex *)p_lookup("module_mutex");
 	p_mutex_lock = (void *)p_lookup("mutex_lock");
@@ -1060,8 +1082,10 @@ static int __init kg_init(void)
 	if (ret)
 		return ret;
 
+#ifndef KG_NO_STEP_HOOK
 	g_step_hook.fn = kg_step_fn;
 	p_reg_step_hook(&g_step_hook);
+#endif
 	g_dfi[0].fn = kg_bp_handler;
 	smp_wmb();
 	ret = misc_register(&kg_misc);
