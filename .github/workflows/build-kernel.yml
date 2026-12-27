@@ -1,0 +1,106 @@
+name: Build and release kgate kernel modules
+
+on:
+  push:
+    paths:
+      - 'kgate_hwreg.c'
+      - 'Makefile'
+      - '.github/workflows/build-kernel.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build kgate_hwreg.ko for ${{ matrix.kmi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kmi:
+          - android12-5.10
+          - android13-5.15
+          - android14-6.1
+          - android15-6.6
+          - android16-6.12
+          - android17-6.18
+    container:
+      image: ghcr.io/ylarod/ddk:${{ matrix.kmi }}-20260828
+      options: --privileged
+    defaults:
+      run:
+        shell: bash
+    env:
+      KMI: ${{ matrix.kmi }}
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build kernel module
+        run: |
+          set -euo pipefail
+          make -j"$(nproc)" KDIR="${KERNEL_SRC:?KERNEL_SRC is not set}"
+          test -s kgate_hwreg.ko
+
+      - name: Prepare kernel artifact
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          output="kgate-${KMI}.ko"
+          cp kgate_hwreg.ko "out/$output"
+          llvm-strip --strip-debug "out/$output"
+          test -s "out/$output"
+          cd out
+          sha256sum "$output" > "$output.sha256"
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgate-kernel-${{ matrix.kmi }}
+          path: |
+            out/kgate-${{ matrix.kmi }}.ko
+            out/kgate-${{ matrix.kmi }}.ko.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  package:
+    name: Package and publish kernel modules
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download kernel modules
+        uses: actions/download-artifact@v4
+        with:
+          pattern: kgate-kernel-*
+          merge-multiple: true
+          path: out/modules
+
+      - name: Verify checksums and zip
+        run: |
+          set -euo pipefail
+          cd out/modules
+          for kmi in android12-5.10 android13-5.15 android14-6.1 android15-6.6 android16-6.12 android17-6.18; do
+            sha256sum --check "kgate-$kmi.ko.sha256"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+          for module in sorted(Path('.').glob('*.ko')):
+              archive = Path('..') / f"{module.name}.zip"
+              with ZipFile(archive, 'w', ZIP_DEFLATED, compresslevel=9) as z:
+                  z.write(module, arcname=module.name)
+          PY
+          cd ..
+          for archive in *.ko.zip; do
+            sha256sum "$archive" > "$archive.sha256"
+          done
