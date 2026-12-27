@@ -1203,7 +1203,7 @@ static void __exit kg_exit(void)
 		g_dfi[0].fn = g_orig_bp;
 	if (p_unreg_step_hook)
 		p_unreg_step_hook(&g_step_hook);
-	unhide_self();
+	// unhide_self();  // 临时注释掉以调试 rmmod crash
 	if (!g_unlinked)
 		misc_deregister(&kg_misc);
 }
