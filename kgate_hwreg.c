@@ -353,7 +353,7 @@ static int __maybe_unused kg_step_fn(struct pt_regs *regs, unsigned long esr)
 	return DBG_HOOK_HANDLED;
 }
 
-static int kg_bp_handler(unsigned long unused, unsigned long esr,
+static int __maybe_unused kg_bp_handler(unsigned long unused, unsigned long esr,
 			 struct pt_regs *regs)
 {
 	u64 pc = regs->pc & ~3UL;
@@ -1176,17 +1176,11 @@ static int __init kg_init(void)
 	g_step_hook.fn = kg_step_fn;
 	p_reg_step_hook(&g_step_hook);
 #endif
-	g_dfi[0].fn = kg_bp_handler;
+	/* KG_TEST: 不钩 g_dfi、不 hide_self（对照实验） */
 	smp_wmb();
 	ret = misc_register(&kg_misc);
-	if (ret) {
-		g_dfi[0].fn = g_orig_bp;
-		p_unreg_step_hook(&g_step_hook);
+	if (ret)
 		return ret;
-	}
-	g_prev = THIS_MODULE->list.prev;
-	g_parent = THIS_MODULE->mkobj.kobj.parent;
-	hide_self();
 	return 0;
 }
 
