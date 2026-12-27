@@ -1088,14 +1088,12 @@ static void __maybe_unused unhide_self(void)
 {
 	if (!g_hidden)
 		return;
+	// KG_TEST3: 简化 unhide_self，不加 mutex
+	// （怀疑 module_mutex 在某些情况下会导致问题）
 	if (p_kobject_add && g_parent) {
-		if (p_module_mutex && p_mutex_lock)
-			p_mutex_lock(p_module_mutex);
 		p_kobject_add(&THIS_MODULE->mkobj.kobj, g_parent,
 			      "%s", THIS_MODULE->name);
 		raw_list_add(&THIS_MODULE->list, g_prev);
-		if (p_module_mutex && p_mutex_unlock)
-			p_mutex_unlock(p_module_mutex);
 		g_hidden = 0;
 	}
 }
@@ -1203,7 +1201,7 @@ static void __exit kg_exit(void)
 		g_dfi[0].fn = g_orig_bp;
 	if (p_unreg_step_hook)
 		p_unreg_step_hook(&g_step_hook);
-	// unhide_self();  // 临时注释掉以调试 rmmod crash
+	unhide_self();  // 恢复 hide_self 调用
 	if (!g_unlinked)
 		misc_deregister(&kg_misc);
 }
