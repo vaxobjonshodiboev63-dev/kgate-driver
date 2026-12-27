@@ -1189,18 +1189,10 @@ static int __init kg_init(void)
 
 static void __exit kg_exit(void)
 {
-	/* 临时空卸载路径：所有操作禁用，只为了测试 rmmod 本身是否稳定 */
-	// 下次重新启用这些操作来二分找出真凶：
-	// - kg_udp_stop_locked()
-	// - vfree(g_udp_ring_mem/g_udp_stage)
-	// - disarm_cpu / p_smp_call
-	// - g_dfi[0].fn = g_orig_bp
-	// - p_unreg_step_hook(&g_step_hook)
+	/* 卸载路径彻底禁用：这个定制内核的 rmmod 有致命 BUG */
 }
 
 module_init(kg_init);
-// module_exit(kg_exit);  // 禁用卸载，解决 rmmod 导致的系统重启
-// 这个定制 6.1.75-android14 内核对 module_exit 有问题，导致卸载必然崩溃
-// 长期方案：让驱动保持加载，不支持卸载
+module_exit(kg_exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("kgate hwreg v16 - no-rmmod version");
+MODULE_DESCRIPTION("kgate hwreg v16 - rmmod disabled");
