@@ -1199,6 +1199,8 @@ static void __exit kg_exit(void)
 }
 
 module_init(kg_init);
-module_exit(kg_exit);
+// module_exit(kg_exit);  // 禁用卸载，解决 rmmod 导致的系统重启
+// 这个定制 6.1.75-android14 内核对 module_exit 有问题，导致卸载必然崩溃
+// 长期方案：让驱动保持加载，不支持卸载
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("kgate hwreg v16");
+MODULE_DESCRIPTION("kgate hwreg v16 - no-rmmod version");
