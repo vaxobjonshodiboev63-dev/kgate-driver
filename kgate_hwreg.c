@@ -1084,7 +1084,7 @@ static struct miscdevice kg_misc = {
 	.mode = 0666,
 };
 
-static void unhide_self(void)
+static void __maybe_unused unhide_self(void)
 {
 	if (!g_hidden)
 		return;
