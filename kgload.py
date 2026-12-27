@@ -21,6 +21,9 @@ def pick_kmi(release):
     return None, branch
 
 def patch_vermagic(ko, out):
+    """把 .modinfo 的 vermagic 改成当前 uname -r。
+    字符串长度可能变长 —— 那就把整个 .modinfo 搬到文件末尾并改 section 头。"""
+    import struct
     d = bytearray(open(ko, "rb").read())
     i = d.find(b"vermagic=")
     if i < 0:
@@ -30,13 +33,49 @@ def patch_vermagic(ko, out):
     flags = s.split(" ", 1)[1] if " " in s else ""
     rel = os.uname().release
     new = (rel + " " + flags) if flags else rel
-    if len(new) > (j - (i+9)):
-        print("[!] vermagic too long"); return False
-    d[i+9:i+9+len(new)] = new.encode()
-    for k in range(i+9+len(new), j): d[k] = 0
-    open(out, "wb").write(d)
+    old_entry = bytes(d[i:j+1])
+    new_entry = b"vermagic=" + new.encode() + b"\0"
     print("[*] vermagic:", new)
-    return True
+
+    if len(new_entry) <= len(old_entry):
+        d[i:i+len(new_entry)] = new_entry
+        d[i+len(new_entry):j+1] = b"\0" * (len(old_entry) - len(new_entry))
+        open(out, "wb").write(d)
+        return True
+
+    # 需要变长：搬 section
+    e_shoff = struct.unpack_from("<Q", d, 0x28)[0]
+    e_shentsize = struct.unpack_from("<H", d, 0x3A)[0]
+    e_shnum = struct.unpack_from("<H", d, 0x3C)[0]
+    e_shstrndx = struct.unpack_from("<H", d, 0x3E)[0]
+    for idx in range(e_shnum):
+        base = e_shoff + idx * e_shentsize
+        noff = struct.unpack_from("<I", d, base)[0]
+        shstr_off = struct.unpack_from("<Q", d, e_shoff + e_shstrndx * e_shentsize + 0x18)[0]
+        shstr_sz = struct.unpack_from("<Q", d, e_shoff + e_shstrndx * e_shentsize + 0x20)[0]
+        shstr = bytes(d[shstr_off:shstr_off+shstr_sz])
+        end = shstr.find(b"\0", noff)
+        name = shstr[noff:end].decode("utf-8", "replace")
+        if name != ".modinfo":
+            continue
+        sec_off = struct.unpack_from("<Q", d, base + 0x18)[0]
+        sec_size = struct.unpack_from("<Q", d, base + 0x20)[0]
+        content = bytes(d[sec_off:sec_off+sec_size])
+        if old_entry not in content:
+            print("[!] vermagic entry not in .modinfo"); return False
+        ncontent = content.replace(old_entry, new_entry, 1)
+        # 8 字节对齐
+        pad = (8 - len(ncontent) % 8) % 8
+        ncontent += b"\0" * pad
+        while len(d) % 8: d.append(0)
+        new_off = len(d)
+        d += ncontent
+        struct.pack_into("<Q", d, base + 0x18, new_off)   # sh_offset
+        struct.pack_into("<Q", d, base + 0x20, len(ncontent))  # sh_size
+        open(out, "wb").write(d)
+        print("[*] .modinfo relocated -> 0x%x (%d bytes)" % (new_off, len(ncontent)))
+        return True
+    print("[!] .modinfo section not found"); return False
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
